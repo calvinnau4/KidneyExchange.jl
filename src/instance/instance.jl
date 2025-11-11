@@ -107,6 +107,46 @@ struct Instance
             is_vertex_weighted,
         )
     end
+    
+    # Parse instance from file
+    function Instance(wmd_file:: IOStream, dat_file:: Matrix, K::Int, L::Int = 0)
+        g, edge_weight, is_altruist = read_kep_file(wmd_file, dat_file)
+
+        P = [v for v in vertices(g) if !is_altruist[v]]
+        A = [v for v in vertices(g) if is_altruist[v]]
+        vertex_weight = zeros(nv(g))
+        is_vertex_weighted = true
+        for v in P
+            vertex_weight[v] = 1.0
+            if indegree(g, v) >= 1
+                vertex_weight[v] = edge_weight[inneighbors(g, v)[1], v]
+                for u in inneighbors(g, v)
+                    if edge_weight[u, v] != vertex_weight[v]
+                        is_vertex_weighted = false
+                        break
+                    end
+                end
+                if !is_vertex_weighted
+                    break
+                end
+            end
+        end
+        if !is_vertex_weighted
+            println("the instance is not vertex weighted!")
+        end
+        return new(
+            g,
+            vertex_weight,
+            edge_weight,
+            P,
+            A,
+            length(P),
+            length(A),
+            K,
+            L,
+            is_vertex_weighted,
+        )
+    end
 end
 
 """

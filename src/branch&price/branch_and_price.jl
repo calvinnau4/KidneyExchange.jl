@@ -106,6 +106,81 @@ function solve_with_BP(
     return bp_status, Graph_info(instance), Subgraph_info(subgraphs)
 end
 
+function solve_with_BP(
+    filename::String,
+    wmd_file:: IOStream,
+    dat_file:: Matrix,
+    K::Int,
+    L::Int,
+    bp_params::BP_params = BP_params(),
+    timer::TimerOutput = TimerOutput(),
+    time_limit::Float64 = 600.0,
+)
+    start_time = time()
+    reset_timer!(timer)
+    Random.seed!(10)
+    if bp_params.verbose
+        printstyled(
+            "\n********************************************************************************\n Solve $filename with (K,L) = ($K,$L) using branch-and-price\n - master model uses PIEF = $(bp_params.is_pief) \n - time limit is $time_limit seconds\n********************************************************************************\n\n";
+            bold = true,
+            color = :magenta,
+        )
+    end
+
+    # Parsing
+    if bp_params.verbose
+        printstyled(
+            "\n----------------------------------------------------------\n Parse the input file\n----------------------------------------------------------\n\n";
+            color = :yellow,
+        )
+    end
+    instance = @timeit timer "Parser" Instance(wmd_file, dat_file, K, L)
+
+    # Preprocessing
+    if bp_params.verbose
+        printstyled(
+            "\n----------------------------------------------------------\n Preprocessing: compute the graph copies\n----------------------------------------------------------\n\n";
+            color = :yellow,
+        )
+    end
+    subgraphs = @timeit timer "Preprocessing" preprocess_graph_copies(
+        instance,
+        false,
+        bp_params.reduce_vertices,
+        bp_params.fvs,
+    )
+
+    # Call the branch-and-price algorithm
+    if bp_params.verbose
+        printstyled(
+            "\n----------------------------------------------------------\n Solve with branch-and-price\n----------------------------------------------------------\n\n";
+            color = :yellow,
+        )
+    end
+    bp_status = @timeit timer "B&P" branch_and_price(
+        instance,
+        subgraphs,
+        bp_params,
+        timer,
+        time_limit - (time() - start_time),
+    )
+    bp_status.solve_time = TimerOutputs.time(timer["B&P"]) / 10^9
+
+    # print the number of cycles and chains for each column's length
+    print_and_check_solution(
+        bp_status.best_cycles,
+        bp_status.best_chains,
+        instance,
+        bp_params.verbose,
+    )
+
+    # Print cpu profiling
+    if bp_params.verbose
+        println(timer)
+    end
+
+    return bp_status, Graph_info(instance), Subgraph_info(subgraphs)
+end
 
 """
 $(SIGNATURES)
